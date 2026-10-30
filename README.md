@@ -141,6 +141,17 @@ Xlsxtream::Workbook.open(io) do |xlsx|
   end
 end
 
+# Number formats for numbers, dates and times, per column, using Excel
+# format codes. Strings, booleans and the header row are not affected.
+# In a column with a number format it overrides :date_format and
+# :datetime_format for that column.
+Xlsxtream::Workbook.new(io, columns: [
+  {},
+  { number_format: '"$"#,##0.00' },
+  { number_format: '0.0%' },
+  { number_format: 'dd/mm/yyyy' }
+])
+
 
 # Output from Rails (will stream without buffering)
 class ReportsController < ApplicationController
