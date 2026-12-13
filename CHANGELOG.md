@@ -7,6 +7,7 @@
 - New `:auto_filter` worksheet and workbook option, to add filter buttons to the columns of the written rows
 - New `:include_blanks` worksheet and workbook option, to write empty cells for `nil` values and empty strings (#63)
 - New `:number_format` column option, to format numbers, dates and times in a column using an Excel format code (#41)
+- New `Xlsxtream::Cell` to style individual cells with a font, fill or number format (#53)
 
 ## 3.2.0 (2025-01-08)
 
