@@ -26,6 +26,9 @@ module Xlsxtream
 
     FIRST_CUSTOM_FORMAT_ID = 164
 
+    # Column number formats get their cellXfs after the six fixed ones in write_styles
+    FIRST_COLUMN_FORMAT_STYLE = 6
+
     class << self
 
       def open(output, options = {})
@@ -46,6 +49,7 @@ module Xlsxtream
     def initialize(output, options = {})
       @options = options
       @custom_num_fmts = {}
+      @column_format_ids = [] # numFmtId per column cellXfs entry
       @date_format_id = resolve_num_fmt(:date_format, DEFAULT_DATE_FORMAT, LOCALE_DATE_FORMAT_ID)
       @datetime_format_id = resolve_num_fmt(:datetime_format, DEFAULT_DATETIME_FORMAT, LOCALE_DATETIME_FORMAT_ID)
       @writer = ZipKitWriter.with_output_to(output)
@@ -97,9 +101,26 @@ module Xlsxtream
       when :locale
         locale_format_id
       when String
-        @custom_num_fmts[format] ||= FIRST_CUSTOM_FORMAT_ID + @custom_num_fmts.size
+        custom_num_fmt_id(format)
       else
         fail Error, "Invalid #{option_name} #{format.inspect}, must be :locale or a format code String"
+      end
+    end
+
+    def custom_num_fmt_id(format_code)
+      @custom_num_fmts[format_code] ||= FIRST_CUSTOM_FORMAT_ID + @custom_num_fmts.size
+    end
+
+    def column_styles_for(columns)
+      columns = Array(columns)
+      return unless columns.any? { |column| column[:number_format] }
+
+      columns.map do |column|
+        next unless (format_code = column[:number_format])
+
+        num_fmt_id = custom_num_fmt_id(format_code.to_s)
+        index = @column_format_ids.index(num_fmt_id) || (@column_format_ids << num_fmt_id).size - 1
+        %Q{ s="#{FIRST_COLUMN_FORMAT_STYLE + index}"}
       end
     end
 
@@ -118,13 +139,14 @@ module Xlsxtream
       freeze_columns = options.fetch(:freeze_columns, @options[:freeze_columns])
       auto_filter = options.fetch(:auto_filter, @options[:auto_filter])
       sst = use_sst ? @sst : nil
+      column_styles = column_styles_for(columns)
 
       sheet_id = @worksheets.size + 1
       name = name || options[:name] || "Sheet#{sheet_id}"
 
       @writer.add_file "xl/worksheets/sheet#{sheet_id}.xml"
 
-      worksheet = Worksheet.new(@writer, :id => sheet_id, :name => name, :sst => sst, :auto_format => auto_format, :include_blanks => include_blanks, :columns => columns, :has_header_row => has_header_row, :freeze_rows => freeze_rows, :freeze_columns => freeze_columns, :auto_filter => auto_filter)
+      worksheet = Worksheet.new(@writer, :id => sheet_id, :name => name, :sst => sst, :auto_format => auto_format, :include_blanks => include_blanks, :columns => columns, :has_header_row => has_header_row, :freeze_rows => freeze_rows, :freeze_columns => freeze_columns, :auto_filter => auto_filter, :column_styles => column_styles)
       @worksheets << worksheet
 
       worksheet
@@ -222,7 +244,7 @@ module Xlsxtream
           <cellStyleXfs count="1">
             <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
           </cellStyleXfs>
-          <cellXfs count="6">
+          <cellXfs count="#{FIRST_COLUMN_FORMAT_STYLE + @column_format_ids.size}">
             <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
             <xf numFmtId="#{@date_format_id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
             <xf numFmtId="#{@datetime_format_id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -235,6 +257,11 @@ module Xlsxtream
             <xf numFmtId="#{@datetime_format_id}" fontId="1" fillId="0" borderId="0" xfId="0" applyAlignment="1" applyNumberFormat="1">
               <alignment horizontal="center" vertical="center"/>
             </xf>
+      XML
+      @column_format_ids.each do |num_fmt_id|
+        @writer << %'<xf numFmtId="#{num_fmt_id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+      end
+      @writer << XML.strip(<<-XML)
           </cellXfs>
           <cellStyles count="1">
             <cellStyle name="Normal" xfId="0" builtinId="0"/>

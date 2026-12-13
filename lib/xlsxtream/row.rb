@@ -23,6 +23,8 @@ module Xlsxtream
       @auto_format = options[:auto_format]
       @is_header = options[:is_header]
       @include_blanks = options[:include_blanks]
+      # Per-column ' s="N"' for custom number formats, the header row keeps its own styles
+      @column_styles = options[:column_styles] unless @is_header
     end
 
     def to_xml
@@ -39,7 +41,10 @@ module Xlsxtream
         time_style   = ' s="2"'
       end
 
+      index = -1
       @row.each do |value|
+        index += 1
+
         if @auto_format && value.is_a?(String)
           value = auto_format(value)
         end
@@ -54,15 +59,15 @@ module Xlsxtream
         when String
           append_string(xml, column, value, normal_style)
         when Numeric
-          xml << %Q{<c r="#{column}#{@rownum}"#{normal_style} t="n"><v>#{value}</v></c>}
+          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || normal_style} t="n"><v>#{value}</v></c>}
         when true, false
           xml << %Q{<c r="#{column}#{@rownum}"#{normal_style} t="b"><v>#{value ? 1 : 0}</v></c>}
         when Time
-          xml << %Q{<c r="#{column}#{@rownum}"#{time_style}><v>#{time_to_oa_date(value)}</v></c>}
+          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || time_style}><v>#{time_to_oa_date(value)}</v></c>}
         when DateTime
-          xml << %Q{<c r="#{column}#{@rownum}"#{time_style}><v>#{datetime_to_oa_date(value)}</v></c>}
+          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || time_style}><v>#{datetime_to_oa_date(value)}</v></c>}
         when Date
-          xml << %Q{<c r="#{column}#{@rownum}"#{date_style}><v>#{date_to_oa_date(value)}</v></c>}
+          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || date_style}><v>#{date_to_oa_date(value)}</v></c>}
         else
           append_string(xml, column, value.to_s, normal_style)
         end
