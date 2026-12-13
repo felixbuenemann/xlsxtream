@@ -23,6 +23,11 @@ module Xlsxtream
     # Char ::= #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]
     INVALID_XML10_CHARS = /[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
 
+    # Union of both classes as one bracket - Onigmo scans it as fast as a hand-written
+    # class, while an alternation (`|`) of the same regexps is much slower
+    UNSAFE_VALUE = /[#{INVALID_XML10_CHARS.source}#{UNSAFE_VALUE_CHARS.source}]/.freeze
+    HEX_ESCAPE_PREFIX = '_x' # start of every HEX_ESCAPE_REGEXP match
+
     class << self
 
       def header
@@ -38,6 +43,9 @@ module Xlsxtream
       end
 
       def escape_value(string)
+        # Most values need no escaping: one scan instead of three gsub copies
+        return string unless string.match?(UNSAFE_VALUE) || string.include?(HEX_ESCAPE_PREFIX)
+
         string
           .gsub(UNSAFE_VALUE_CHARS, XML_ESCAPES)
           .gsub(HEX_ESCAPE_REGEXP, XML_ESCAPE_UNDERSCORE)
