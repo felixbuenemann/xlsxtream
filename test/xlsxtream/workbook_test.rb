@@ -474,16 +474,49 @@ module Xlsxtream
     def test_number_format_shares_num_fmt_with_identical_date_format
       iow_spy = io_wrapper_spy
       options = { :date_format => 'dd/mm/yyyy', :columns => [{ :number_format => 'dd/mm/yyyy' }] }
-      Workbook.open(iow_spy, options) { |wb| wb.write_worksheet }
+      Workbook.open(iow_spy, options) do |wb|
+        wb.write_worksheet { |ws| ws << [Date.new(1900, 1, 1)] }
+      end
 
       styles = iow_spy['xl/styles.xml']
       assert_includes styles,
         '<numFmts count="2">' \
           '<numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>' \
-          '<numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd hh:mm:ss"/>' \
+          '<numFmt numFmtId="165" formatCode="yyyy\-mm\-dd hh:mm:ss"/>' \
         '</numFmts>'
-      assert_includes styles, '<cellXfs count="7">'
-      assert_includes styles, '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+      # The column's cell format is the same as the date one, so that gets reused too
+      assert_includes styles, '<cellXfs count="6">'
+      assert_includes iow_spy['xl/worksheets/sheet1.xml'], '<c r="A1" s="1"><v>2.0</v></c>'
+    end
+
+    def test_styled_cells
+      iow_spy = io_wrapper_spy
+      Workbook.open(iow_spy, :has_header_row => true) do |wb|
+        wb.write_worksheet do |ws|
+          ws << [Cell.new('Name', fill: { color: 'DDDDDD' }), 'Amount']
+          ws << ['Total', Cell.new(12.5, font: { bold: true }, number_format: '0.00')]
+        end
+        wb.write_worksheet do |ws|
+          ws << ['Header']
+          ws << ['x', Cell.new(1, font: { bold: true }, number_format: '0.00')]
+        end
+      end
+
+      assert_includes iow_spy['xl/worksheets/sheet1.xml'],
+        '<row r="1"><c r="A1" s="6" t="inlineStr"><is><t>Name</t></is></c><c r="B1" s="3" t="inlineStr"><is><t>Amount</t></is></c></row>' \
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>Total</t></is></c><c r="B2" s="7" t="n"><v>12.5</v></c></row>'
+      # The same style on another sheet reuses its cell format
+      assert_includes iow_spy['xl/worksheets/sheet2.xml'], '<c r="B2" s="7" t="n"><v>1</v></c>'
+
+      styles = iow_spy['xl/styles.xml']
+      assert_includes styles, '<numFmt numFmtId="166" formatCode="0.00"/>'
+      assert_includes styles, '<fill><patternFill patternType="solid"><fgColor rgb="FFDDDDDD"/></patternFill></fill></fills>'
+      assert_includes styles,
+        '<cellXfs count="8">'
+      assert_includes styles,
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1" applyFill="1"><alignment horizontal="center" vertical="center"/></xf>' \
+        '<xf numFmtId="166" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' \
+        '</cellXfs>'
     end
 
     def test_number_format_keeps_spaces_in_format_code

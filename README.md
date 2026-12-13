@@ -7,7 +7,7 @@ deduplication via a shared string table (SST). Its purpose is to replace CSV for
 CSV in Excel is very buggy and error prone. It's very efficient and can quickly write millions of rows with
 low memory usage.
 
-Xlsxtream does not support formatting, charts, comments and a myriad of
+Xlsxtream supports basic cell styling (fonts, fills and number formats), but not charts, comments and a myriad of
 other [OOXML](https://en.wikipedia.org/wiki/Office_Open_XML) features. If you are looking for a
 fully featured solution take a look at [caxslx](https://github.com/caxlsx/caxlsx).
 
@@ -151,6 +151,23 @@ Xlsxtream::Workbook.new(io, columns: [
   { number_format: '0.0%' },
   { number_format: 'dd/mm/yyyy' }
 ])
+
+# Individual cells can be styled by wrapping the value in a Cell. Supported
+# are :font (bold, italic, strike, underline, color, size, name, family),
+# :fill (color, pattern) and :number_format. Colors are RGB or ARGB hex.
+# Fonts start from the workbook :font option, and each distinct style is
+# written to styles.xml once. Plain values are written as before, but a
+# styled cell takes roughly 3x as long as a plain one, so style what needs
+# it rather than every cell. A styled cell in the header row stays bold and
+# centered, and a styled number or date keeps its column's number format
+# unless the style has its own.
+Xlsxtream::Workbook.open(io) do |xlsx|
+  xlsx.write_worksheet 'Styled' do |sheet|
+    sheet << [Xlsxtream::Cell.new('Overdue', fill: { color: 'FF0000' }), 'no style here']
+    sheet << [Xlsxtream::Cell.new('Total', font: { bold: true, italic: true })]
+    sheet << [Xlsxtream::Cell.new(0.25, number_format: '0.0%', font: { color: '0000FF' })]
+  end
+end
 
 
 # Output from Rails (will stream without buffering)

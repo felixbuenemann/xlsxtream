@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 require "date"
 require "xlsxtream/xml"
+require "xlsxtream/cell"
+require "xlsxtream/errors"
 
 module Xlsxtream
   class Row
@@ -25,6 +27,8 @@ module Xlsxtream
       @include_blanks = options[:include_blanks]
       # Per-column ' s="N"' for custom number formats, the header row keeps its own styles
       @column_styles = options[:column_styles] unless @is_header
+      @column_num_fmt_ids = options[:column_num_fmt_ids] unless @is_header
+      @stylesheet = options[:stylesheet]
     end
 
     def to_xml
@@ -68,6 +72,8 @@ module Xlsxtream
           xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || time_style}><v>#{datetime_to_oa_date(value)}</v></c>}
         when Date
           xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || date_style}><v>#{date_to_oa_date(value)}</v></c>}
+        when Cell
+          append_cell(xml, column, value, index)
         else
           append_string(xml, column, value.to_s, normal_style)
         end
@@ -92,6 +98,40 @@ module Xlsxtream
       else
         xml << %Q{<c r="#{column}#{@rownum}"#{style} t="inlineStr"><is><t>#{XML.escape_value(value)}</t></is></c>}
       end
+    end
+
+    # Kept apart from the loop in to_xml so unstyled values never pay for styling
+    def append_cell(xml, column, cell, index)
+      @stylesheet or fail Error, "Cannot write a styled Cell without a workbook stylesheet"
+
+      value = cell.value
+      value = auto_format(value) if @auto_format && value.is_a?(String)
+      column_num_fmt_id = @column_num_fmt_ids&.[](index)
+
+      case value
+      when Numeric
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || 0)} t="n"><v>#{value}</v></c>}
+      when true, false
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, 0)} t="b"><v>#{value ? 1 : 0}</v></c>}
+      when Time
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || @stylesheet.datetime_format_id)}><v>#{time_to_oa_date(value)}</v></c>}
+      when DateTime
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || @stylesheet.datetime_format_id)}><v>#{datetime_to_oa_date(value)}</v></c>}
+      when Date
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || @stylesheet.date_format_id)}><v>#{date_to_oa_date(value)}</v></c>}
+      else
+        value = value.to_s
+        # A styled cell is written even when empty, a fill on a blank cell is still visible
+        if value.empty?
+          xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, 0)}/>}
+        else
+          append_string(xml, column, value, cell_style(cell, 0))
+        end
+      end
+    end
+
+    def cell_style(cell, num_fmt_id)
+      @stylesheet.cell_style(cell.style, num_fmt_id, @is_header ? true : false)
     end
 
     # Detects and casts numbers, date, time in text
