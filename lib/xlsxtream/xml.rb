@@ -27,7 +27,7 @@ module Xlsxtream
     # INVALID_XML10_CHARS. A single negated class scans as fast as gsub does; an
     # alternation of the escape regexps is much slower. HEX_ESCAPE_REGEXP is
     # covered separately by looking for its "_x" prefix.
-    UNSAFE_VALUE = /[^\x09\x0A\x0D\x20-\x25\x27-\x3B\x3D\x3F-퟿-�\u{10000}-\u{10FFFF}]/
+    UNSAFE_VALUE = /[^\x09\x0A\x0D\x20-\x25\x27-\x3B\x3D\x3F-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
     HEX_ESCAPE_PREFIX = '_x'
 
     class << self
