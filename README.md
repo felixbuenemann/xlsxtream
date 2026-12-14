@@ -141,6 +141,11 @@ Xlsxtream::Workbook.open(io) do |xlsx|
   end
 end
 
+# Number format for all numbers in a workbook or worksheet, using an Excel
+# format code. Dates, times, strings and the header row are not affected,
+# and a column's :number_format wins over it.
+Xlsxtream::Workbook.new(io, number_format: '#,##0')
+
 # Number formats for numbers, dates and times, per column, using Excel
 # format codes. Strings, booleans and the header row are not affected.
 # In a column with a number format it overrides :date_format and
