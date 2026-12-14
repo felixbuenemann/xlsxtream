@@ -458,6 +458,35 @@ module Xlsxtream
         '</cellXfs>'
     end
 
+    def test_number_format_workbook_and_worksheet_option
+      iow_spy = io_wrapper_spy
+      Workbook.open(iow_spy, :number_format => '#,##0', :has_header_row => true) do |wb|
+        wb.write_worksheet(:columns => [{}, { :number_format => '0.0%' }]) do |ws|
+          ws << [1, 2]
+          ws << [1234, 0.5, Date.new(1900, 1, 1), 'a', Cell.new(5, font: { bold: true })]
+        end
+        wb.write_worksheet(:number_format => '0.00') do |ws|
+          ws << ['Header']
+          ws << [1.5]
+        end
+      end
+
+      # Header numbers, dates and strings are left alone, a column format wins over the sheet one
+      assert_includes iow_spy['xl/worksheets/sheet1.xml'],
+        '<row r="1"><c r="A1" s="3" t="n"><v>1</v></c><c r="B1" s="3" t="n"><v>2</v></c></row>' \
+        '<row r="2"><c r="A2" s="7" t="n"><v>1234</v></c><c r="B2" s="6" t="n"><v>0.5</v></c>' \
+        '<c r="C2" s="1"><v>2.0</v></c><c r="D2" t="inlineStr"><is><t>a</t></is></c><c r="E2" s="8" t="n"><v>5</v></c></row>'
+      assert_includes iow_spy['xl/worksheets/sheet2.xml'], '<row r="2"><c r="A2" s="9" t="n"><v>1.5</v></c></row>'
+
+      styles = iow_spy['xl/styles.xml']
+      assert_includes styles, '<numFmt numFmtId="167" formatCode="#,##0"/><numFmt numFmtId="168" formatCode="0.00"/></numFmts>'
+      assert_includes styles,
+        '<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' \
+        '<xf numFmtId="167" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' \
+        '<xf numFmtId="168" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' \
+        '</cellXfs>'
+    end
+
     def test_number_format_with_locale_date_formats_starts_at_first_custom_id
       iow_spy = io_wrapper_spy
       options = { :date_format => :locale, :datetime_format => :locale, :columns => [{ :number_format => '0.0%' }] }

@@ -98,13 +98,15 @@ module Xlsxtream
       column_styles = column_styles_for(columns)
       column_num_fmt_ids = column_styles&.map { |num_fmt_id, _| num_fmt_id }
       column_styles = column_styles&.map { |_, style| style }
+      number_format = options.fetch(:number_format, @options[:number_format])
+      number_num_fmt_id, number_style = number_format && @stylesheet.column_style(number_format)
 
       sheet_id = @worksheets.size + 1
       name = name || options[:name] || "Sheet#{sheet_id}"
 
       @writer.add_file "xl/worksheets/sheet#{sheet_id}.xml"
 
-      worksheet = Worksheet.new(@writer, :id => sheet_id, :name => name, :sst => sst, :auto_format => auto_format, :include_blanks => include_blanks, :columns => columns, :has_header_row => has_header_row, :freeze_rows => freeze_rows, :freeze_columns => freeze_columns, :auto_filter => auto_filter, :column_styles => column_styles, :column_num_fmt_ids => column_num_fmt_ids, :stylesheet => @stylesheet)
+      worksheet = Worksheet.new(@writer, :id => sheet_id, :name => name, :sst => sst, :auto_format => auto_format, :include_blanks => include_blanks, :columns => columns, :has_header_row => has_header_row, :freeze_rows => freeze_rows, :freeze_columns => freeze_columns, :auto_filter => auto_filter, :column_styles => column_styles, :column_num_fmt_ids => column_num_fmt_ids, :number_style => number_style, :number_num_fmt_id => number_num_fmt_id, :stylesheet => @stylesheet)
       @worksheets << worksheet
 
       worksheet

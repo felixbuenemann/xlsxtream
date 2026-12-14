@@ -28,6 +28,8 @@ module Xlsxtream
       # Per-column ' s="N"' for custom number formats, the header row keeps its own styles
       @column_styles = options[:column_styles] unless @is_header
       @column_num_fmt_ids = options[:column_num_fmt_ids] unless @is_header
+      @number_style = options[:number_style] unless @is_header
+      @number_num_fmt_id = options[:number_num_fmt_id] unless @is_header
       @stylesheet = options[:stylesheet]
     end
 
@@ -44,6 +46,7 @@ module Xlsxtream
         date_style   = ' s="1"'
         time_style   = ' s="2"'
       end
+      number_style = @number_style || normal_style
 
       index = -1
       @row.each do |value|
@@ -63,7 +66,7 @@ module Xlsxtream
         when String
           append_string(xml, column, value, normal_style)
         when Numeric
-          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || normal_style} t="n"><v>#{value}</v></c>}
+          xml << %Q{<c r="#{column}#{@rownum}"#{@column_styles&.[](index) || number_style} t="n"><v>#{value}</v></c>}
         when true, false
           xml << %Q{<c r="#{column}#{@rownum}"#{normal_style} t="b"><v>#{value ? 1 : 0}</v></c>}
         when Time
@@ -110,7 +113,7 @@ module Xlsxtream
 
       case value
       when Numeric
-        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || 0)} t="n"><v>#{value}</v></c>}
+        xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, column_num_fmt_id || @number_num_fmt_id || 0)} t="n"><v>#{value}</v></c>}
       when true, false
         xml << %Q{<c r="#{column}#{@rownum}"#{cell_style(cell, 0)} t="b"><v>#{value ? 1 : 0}</v></c>}
       when Time
