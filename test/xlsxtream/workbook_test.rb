@@ -3,6 +3,7 @@ require 'test_helper'
 require 'stringio'
 require 'tempfile'
 require 'xlsxtream/workbook'
+require 'marcel'
 
 module Xlsxtream
   class WorksheetTest < Minitest::Test
@@ -276,17 +277,17 @@ module Xlsxtream
       assert_equal expected, iow_spy['docProps/app.xml']
     end
 
-    def test_parts_identifying_the_package_are_written_before_worksheets
-      output = StringIO.new(String.new)
-      random = Random.new(42)
-      Workbook.open(output) do |wb|
-        wb.write_worksheet('Invoices') do |ws|
-          4_000.times { ws << Array.new(3) { random.rand(100_000_000..999_999_999) } }
-        end
-      end
-      bytes = output.string
-      assert_operator bytes.bytesize, :>, 64 * 1024, 'the worksheet must push the trailing parts past 64 KiB'
+    def test_large_workbook_is_detected_as_xlsx_by_marcel
+      bytes = large_workbook_bytes
+      xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
+      assert_equal xlsx, Marcel::MimeType.for(StringIO.new(bytes)).to_s
+      # Active Storage Blob#identify only downloads the first 4 KiB
+      assert_equal xlsx, Marcel::MimeType.for(StringIO.new(bytes.byteslice(0, 4096))).to_s
+    end
+
+    def test_large_workbook_has_ooxml_parts_ahead_of_worksheets
+      bytes = large_workbook_bytes
       entry_names = []
       offset = 0
       while entry_names.length < 3 && (offset = bytes.index("PK\x03\x04".b, offset))
@@ -295,9 +296,9 @@ module Xlsxtream
         offset += 30 + name_length
       end
 
-      # Marcel wants _rels/.rels first and "xl/" in the first 4 KiB, file(1) < 5.46 wants "xl/" as the third entry
+      # file(1) before 5.46 wants rels or content types first and "xl/" in the third entry,
+      # with the second one small enough for it to find the third
       assert_equal ['_rels/.rels', 'docProps/app.xml', 'xl/worksheets/sheet1.xml'], entry_names
-      assert_includes bytes.byteslice(0, 4096), 'xl/'
     end
 
     def test_content_types
@@ -762,6 +763,18 @@ module Xlsxtream
 
     def io_wrapper_spy
       SpyWriter.new
+    end
+
+    def large_workbook_bytes
+      output = StringIO.new(String.new)
+      random = Random.new(42)
+      Workbook.open(output) do |wb|
+        wb.write_worksheet('Invoices') do |ws|
+          4_000.times { ws << Array.new(3) { random.rand(100_000_000..999_999_999) } }
+        end
+      end
+      assert_operator output.size, :>, 64 * 1024, 'the worksheet must push the trailing parts past 64 KiB'
+      output.string
     end
 
     def silence_warnings
