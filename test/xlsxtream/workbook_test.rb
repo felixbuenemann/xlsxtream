@@ -259,9 +259,45 @@ module Xlsxtream
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'"\r\n" \
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' \
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' \
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' \
         '</Relationships>'
       actual = iow_spy['_rels/.rels']
       assert_equal expected, actual
+    end
+
+    def test_app_properties
+      iow_spy = io_wrapper_spy
+      Workbook.new(iow_spy).close
+      expected = \
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'"\r\n" \
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">' \
+          '<Application>xlsxtream</Application>' \
+        '</Properties>'
+      assert_equal expected, iow_spy['docProps/app.xml']
+    end
+
+    def test_parts_identifying_the_package_are_written_before_worksheets
+      output = StringIO.new(String.new)
+      random = Random.new(42)
+      Workbook.open(output) do |wb|
+        wb.write_worksheet('Invoices') do |ws|
+          4_000.times { ws << Array.new(3) { random.rand(100_000_000..999_999_999) } }
+        end
+      end
+      bytes = output.string
+      assert_operator bytes.bytesize, :>, 64 * 1024, 'the worksheet must push the trailing parts past 64 KiB'
+
+      entry_names = []
+      offset = 0
+      while entry_names.length < 3 && (offset = bytes.index("PK\x03\x04".b, offset))
+        name_length = bytes.byteslice(offset + 26, 2).unpack1('v')
+        entry_names << bytes.byteslice(offset + 30, name_length)
+        offset += 30 + name_length
+      end
+
+      # Marcel wants _rels/.rels first and "xl/" in the first 4 KiB, file(1) < 5.46 wants "xl/" as the third entry
+      assert_equal ['_rels/.rels', 'docProps/app.xml', 'xl/worksheets/sheet1.xml'], entry_names
+      assert_includes bytes.byteslice(0, 4096), 'xl/'
     end
 
     def test_content_types
@@ -274,6 +310,7 @@ module Xlsxtream
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' \
           '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' \
           '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' \
+          '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' \
         '</Types>'
       actual = iow_spy['[Content_Types].xml']
       assert_equal expected, actual

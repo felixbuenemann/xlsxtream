@@ -32,6 +32,10 @@ module Xlsxtream
       @writer = ZipKitWriter.with_output_to(output)
       @sst = SharedStringTable.new
       @worksheets = []
+      # Content sniffers (Marcel, file(1)) only look at the first few local headers,
+      # so the parts known up front go before the worksheets
+      write_root_rels
+      write_app_properties
     end
 
     def add_worksheet(*args, &block)
@@ -63,7 +67,6 @@ module Xlsxtream
       write_styles
       write_sst unless @sst.empty?
       write_workbook_rels
-      write_root_rels
       write_content_types
       @writer.close
 
@@ -118,7 +121,18 @@ module Xlsxtream
       @writer << XML.strip(<<-XML)
         <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
           <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+          <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
         </Relationships>
+      XML
+    end
+
+    def write_app_properties
+      @writer.add_file "docProps/app.xml"
+      @writer << XML.header
+      @writer << XML.strip(<<-XML)
+        <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+          <Application>xlsxtream</Application>
+        </Properties>
       XML
     end
 
@@ -193,6 +207,7 @@ module Xlsxtream
           <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
           <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
           <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+          <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
       XML
       @writer << '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' unless @sst.empty?
       @worksheets.each do |worksheet|
