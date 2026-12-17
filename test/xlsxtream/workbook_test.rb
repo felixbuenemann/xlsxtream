@@ -3,6 +3,7 @@ require 'test_helper'
 require 'stringio'
 require 'tempfile'
 require 'xlsxtream/workbook'
+require 'marcel'
 
 module Xlsxtream
   class WorksheetTest < Minitest::Test
@@ -259,9 +260,45 @@ module Xlsxtream
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'"\r\n" \
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' \
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' \
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' \
         '</Relationships>'
       actual = iow_spy['_rels/.rels']
       assert_equal expected, actual
+    end
+
+    def test_app_properties
+      iow_spy = io_wrapper_spy
+      Workbook.new(iow_spy).close
+      expected = \
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'"\r\n" \
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">' \
+          '<Application>xlsxtream</Application>' \
+        '</Properties>'
+      assert_equal expected, iow_spy['docProps/app.xml']
+    end
+
+    def test_large_workbook_is_detected_as_xlsx_by_marcel
+      bytes = large_workbook_bytes
+      xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+      assert_equal xlsx, Marcel::MimeType.for(StringIO.new(bytes)).to_s
+      # Active Storage Blob#identify only downloads the first 4 KiB
+      assert_equal xlsx, Marcel::MimeType.for(StringIO.new(bytes.byteslice(0, 4096))).to_s
+    end
+
+    def test_large_workbook_has_ooxml_parts_ahead_of_worksheets
+      bytes = large_workbook_bytes
+      entry_names = []
+      offset = 0
+      while entry_names.length < 3 && (offset = bytes.index("PK\x03\x04".b, offset))
+        name_length = bytes.byteslice(offset + 26, 2).unpack1('v')
+        entry_names << bytes.byteslice(offset + 30, name_length)
+        offset += 30 + name_length
+      end
+
+      # file(1) before 5.46 wants rels or content types first and "xl/" in the third entry,
+      # with the second one small enough for it to find the third
+      assert_equal ['_rels/.rels', 'docProps/app.xml', 'xl/worksheets/sheet1.xml'], entry_names
     end
 
     def test_content_types
@@ -274,6 +311,7 @@ module Xlsxtream
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' \
           '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' \
           '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' \
+          '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' \
         '</Types>'
       actual = iow_spy['[Content_Types].xml']
       assert_equal expected, actual
@@ -725,6 +763,18 @@ module Xlsxtream
 
     def io_wrapper_spy
       SpyWriter.new
+    end
+
+    def large_workbook_bytes
+      output = StringIO.new(String.new)
+      random = Random.new(42)
+      Workbook.open(output) do |wb|
+        wb.write_worksheet('Invoices') do |ws|
+          4_000.times { ws << Array.new(3) { random.rand(100_000_000..999_999_999) } }
+        end
+      end
+      assert_operator output.size, :>, 64 * 1024, 'the worksheet must push the trailing parts past 64 KiB'
+      output.string
     end
 
     def silence_warnings

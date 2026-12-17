@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Write `_rels/.rels` and a new `docProps/app.xml` before the worksheets, so that Marcel (and Active Storage) detect large workbooks as XLSX instead of ZIP, and `file` keeps detecting them as XLSX (#81)
+
 ## 3.3.0 (2026-12-14)
 
 - New `:date_format` and `:datetime_format` workbook options. Pass `:locale` to use Excel's built-in, locale-dependent date formats, or a custom number format code. The default is still ISO-8601 (#65)
