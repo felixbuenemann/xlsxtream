@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Write `_rels/.rels` and a new `docProps/app.xml` before the worksheets, so that large workbooks get detected as XLSX instead of ZIP by Marcel (and Active Storage) and by `file` (#81)
+- Write `_rels/.rels` and a new `docProps/app.xml` before the worksheets, so that Marcel (and Active Storage) detect large workbooks as XLSX instead of ZIP, and `file` keeps detecting them as XLSX (#81)
 
 ## 3.3.0 (2026-12-14)
 
